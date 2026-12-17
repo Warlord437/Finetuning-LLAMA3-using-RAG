@@ -1,0 +1,16 @@
+# Same libraries the notebook installs (it pins transformers 4.40.0).
+# Install torch with the CUDA build for your GPU first: https://pytorch.org/get-started/locally/
+torch
+bitsandbytes
+transformers==4.40.0
+accelerate
+datasets
+trl
+peft
+tensorboard
+faiss-cpu
+sentence-transformers
+scikit-learn
+pandas
+numpy
+tqdm

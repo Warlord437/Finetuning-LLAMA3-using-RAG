@@ -1,99 +1,140 @@
-# Sentiment Analysis with Llama 3 and RAG
+<p align="center">
+  <img src="assets/banner.svg" alt="Llama 3 Financial Sentiment" width="100%">
+</p>
 
-This repository contains a hands-on tutorial on fine-tuning a Llama 3 model for sentiment analysis on financial and economic information. The project demonstrates the use of advanced NLP techniques to gain insights into market trends, investor confidence, consumer behavior, and more.
+<p align="center">
+  <a href="https://www.kaggle.com/code/jsaha437/fine-tune-llama-3-for-sentiment-analysis-5e8f87"><img alt="Open in Kaggle" src="https://kaggle.com/static/images/open-in-kaggle.svg"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Transformers" src="https://img.shields.io/badge/transformers-4.40-FFD21E?logo=huggingface&logoColor=black">
+  <img alt="PEFT" src="https://img.shields.io/badge/PEFT-QLoRA-8B5CF6">
+  <img alt="FAISS" src="https://img.shields.io/badge/FAISS-retrieval-0467DF">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-22C55E"></a>
+</p>
 
-## Table of Contents
+<p align="center">
+  <b>Fine-tune Llama 3 8B on financial news headlines with 4-bit QLoRA, then add a FAISS retrieval step.</b><br>
+  A single, readable notebook you can run end to end on a free Kaggle GPU.
+</p>
 
-- [Overview](#overview)
-- [Dataset](#dataset)
-- [Libraries and Tools](#libraries-and-tools)
-- [Setup and Installation](#setup-and-installation)
-- [Code Explanation](#code-explanation)
-  - [Importing Libraries and Setting Environment Variables](#importing-libraries-and-setting-environment-variables)
-  - [Data Preparation](#data-preparation)
-  - [Evaluation Function](#evaluation-function)
-  - [Predict Function](#predict-function)
-  - [Fine-Tuning the Model](#fine-tuning-the-model)
-  - [Setting Up RAG](#setting-up-rag)
-  - [Example Usage](#example-usage)
-- [Conclusion](#conclusion)
-- [License](#license)
+---
 
-## Overview
+## Why this exists
 
-Sentiment analysis on financial and economic information is crucial for businesses to make informed decisions. This tutorial fine-tunes a Llama 3 model using the FinancialPhraseBank dataset, which consists of financial news headlines annotated for sentiment (positive, neutral, or negative). The project also integrates Retrieval-Augmented Generation (RAG) to enhance the model's performance.
+Financial headlines move markets, and generic chat models are bad at reading them. Out of the box, Llama 3 8B chat labels almost every headline as **neutral**. This notebook shows the full path from that baseline to a fine-tuned sentiment model, using only a free Kaggle GPU and about 5,000 labelled sentences.
+
+## What's inside
+
+| Step | What happens | Where in the notebook |
+|---|---|---|
+| 1. Data | FinancialPhraseBank `all-data.csv`, split 70/30 per class (stratified, `random_state=42`) | *Preparing the data* |
+| 2. Prompts | Each row becomes `Text: '<headline>'\nSentiment: <label>` | `generate_prompt`, `generate_test_prompt` |
+| 3. Baseline | Untuned Llama 3 8B chat predicts the label with greedy decoding (`max_new_tokens=5`) | `predict`, `evaluate` |
+| 4. Fine-tune | 4-bit NF4 quantization + LoRA adapters, trained with TRL's `SFTTrainer` | *Fine-tuning* |
+| 5. Retrieval | Headlines embedded with `all-mpnet-base-v2`, stored in a FAISS `IndexFlatL2` | *Setting up RAG* |
+| 6. RAG predict | `facebook/rag-sequence-nq` generates labels with the FAISS index as its retriever | `predict_with_rag` |
+| 7. Try your own | Classify any sentence you type | `test_custom_document` |
+
+`evaluate()` prints accuracy (overall and per class), a classification report and a confusion matrix.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[FinancialPhraseBank<br/>~5k headlines] --> B[Stratified 70/30 split]
+    B --> C[Prompt format<br/>Text + Sentiment]
+    C --> D[Llama 3 8B chat<br/>4-bit NF4]
+    D --> E[LoRA adapters<br/>r=64, alpha=16]
+    E --> F[SFTTrainer<br/>4 epochs]
+    F --> G[Fine-tuned weights]
+    A --> H[all-mpnet-base-v2<br/>embeddings]
+    H --> I[FAISS IndexFlatL2]
+    I --> J[RAG sequence model]
+    J --> K[evaluate: accuracy,<br/>report, confusion matrix]
+```
+
+## Training setup
+
+These values come straight from the notebook.
+
+| Setting | Value |
+|---|---|
+| Base model | Llama 3 8B chat (`8b-chat-hf` from Kaggle Models) |
+| Quantization | 4-bit NF4, bitsandbytes, fp16 compute |
+| LoRA | r = 64, alpha = 16, dropout = 0, on `q,k,v,o,gate,up,down` projections |
+| Optimizer | `paged_adamw_32bit`, lr 2e-4, cosine schedule, warmup 0.03, max grad norm 0.3 |
+| Batch | 1 per device, gradient accumulation 8 |
+| Epochs | 4 |
+| Max sequence length | 2048 |
+| Logging | TensorBoard |
+| Hardware | Kaggle P100 GPU |
+
+## Quick start
+
+### Option A: Kaggle (recommended)
+
+1. Open the [Kaggle notebook](https://www.kaggle.com/code/jsaha437/fine-tune-llama-3-for-sentiment-analysis-5e8f87) and click **Copy & Edit**.
+2. Add the [Sentiment Analysis for Financial News](https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news) dataset and the Llama 3 model (`transformers / 8b-chat-hf`) as inputs. Llama 3 needs you to accept Meta's licence on Kaggle first.
+3. Turn on a GPU accelerator and run all cells.
+
+### Option B: your own GPU
+
+```bash
+git clone https://github.com/Warlord437/Finetuning-LLAMA3-using-RAG.git
+cd Finetuning-LLAMA3-using-RAG
+pip install -r requirements.txt
+jupyter notebook "Llama3 for sentiment Analysis with Finetuning using RAG.ipynb"
+```
+
+Then change the two Kaggle paths in the notebook to your local copies:
+
+- the dataset: `/kaggle/input/sentiment-analysis-for-financial-news/all-data.csv`
+- the model: `../input/llama-3/transformers/8b-chat-hf/1` (or `meta-llama/Meta-Llama-3-8B-Instruct` from Hugging Face)
+
+You need a CUDA GPU with roughly 16 GB of memory for 4-bit training of the 8B model.
+
+### Classify your own headline
+
+```python
+custom_text = "The company's stock price soared after the positive earnings report."
+print(test_custom_document(custom_text, model, tokenizer))
+```
 
 ## Dataset
 
-The FinancialPhraseBank dataset, introduced by scholars from the Aalto University School of Business in 2014, contains approximately 5000 sentences. Annotators assessed the sentences solely from an investor's perspective, evaluating the potential impact on stock prices.
+[FinancialPhraseBank](https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news) (Malo et al., Aalto University School of Business, 2014): about 5,000 English sentences from financial news, each labelled **positive**, **neutral** or **negative** from an investor's point of view.
 
-## Libraries and Tools
-
-The following libraries and tools are used in this project:
-
-- [PyTorch](https://pytorch.org/): An open-source machine learning library for Python, primarily developed by Facebook's AI Research lab.
-- [BitsAndBytes](https://github.com/TimDettmers/bitsandbytes): A lightweight wrapper around CUDA custom functions, particularly for 8-bit optimizers and quantization functions.
-- [Transformers](https://huggingface.co/transformers/): A library providing general-purpose architectures for natural language understanding (NLU) and natural language generation (NLG) with a large number of pre-trained models.
-- [Accelerate](https://huggingface.co/docs/accelerate/index): A library for distributed training, enabling models to be trained on multiple GPUs or CPUs.
-- [PEFT](https://github.com/huggingface/peft): A library for efficient adaptation of pre-trained language models to various downstream applications without fine-tuning all the model's parameters.
-- [TRL](https://github.com/huggingface/trl): A library providing tools to train transformer language models with Reinforcement Learning.
-- [Datasets](https://huggingface.co/docs/datasets/): A library for easily accessing and sharing datasets, with a focus on NLP.
-- [SentenceTransformers](https://www.sbert.net/): A library for computing dense vector representations of sentences.
-- [FAISS](https://github.com/facebookresearch/faiss): A library for efficient similarity search and clustering of dense vectors.
-
-## Setup and Installation
-
-To set up the environment and install the necessary libraries, run the following commands:
-
-```bash
-!pip install -q -U torch --index-url https://download.pytorch.org/whl/cu117
-!pip install -q -U -i https://pypi.org/simple/ bitsandbytes
-!pip install -q -U transformers=="4.40.0"
-!pip install -q -U accelerate
-!pip install -q -U datasets
-!pip install -q -U trl
-!pip install -q -U peft
-!pip install -q -U tensorboard
-!pip install -q -U faiss-cpu
-!pip install -q -U sentence-transformers
-
-
-Dataset Linked to Kaggle: https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news
-
-Kaggle Notebook: https://www.kaggle.com/code/jsaha437/fine-tune-llama-3-for-sentiment-analysis-5e8f87
+## Repository layout
 
 ```
+.
+├── Llama3 for sentiment Analysis with Finetuning using RAG.ipynb   # the full walkthrough
+├── fine_tune_llama_3_for_sentiment_analysis_5e8f87.py              # same notebook exported as a script
+├── requirements.txt
+├── assets/banner.svg
+└── LICENSE
+```
 
-## Code Explanation
-Importing Libraries and Setting Environment Variables
-This section imports the necessary libraries and sets environment variables. CUDA_VISIBLE_DEVICES specifies which GPUs to use, and TOKENIZERS_PARALLELISM controls tokenization parallelism.
+## Results
 
-## Data Preparation
-This section prepares the dataset. It reads the data from a CSV file, splits it into training and evaluation sets, and formats the data into prompts for the model.
+The notebook in this repo was saved without cell outputs, so the numbers are not stored here. Run it on Kaggle (Option A) to see the baseline, fine-tuned and RAG scores with their confusion matrices.
 
-## Evaluation Function
-evaluate
-This function evaluates the model's performance by calculating accuracy, generating a classification report, and displaying a confusion matrix.
+## Known issues
 
-## Predict Function
-predict_with_rag
-This function generates sentiment predictions for the test data using the RAG model. It processes each input, generates predictions, and extracts the sentiment from the generated text.
+- In the data cell, `X_eval["sentiment"] = df["sentiment"]` copies labels by row position from the full dataset, so the evaluation labels do not line up with the evaluation texts. Keep the labels from the split instead (for example, build `X_eval` from a copy that still has its `sentiment` column) before trusting any score.
+- The RAG step uses `facebook/rag-sequence-nq` as the generator, not the fine-tuned Llama 3 model. Plugging the fine-tuned Llama into the retrieval loop is listed in the roadmap.
+- The evaluation of the fine-tuned model is commented out in the notebook. Uncomment it after training to compare against the baseline.
 
-## Fine-Tuning the Model
-This section sets up the configuration and training arguments for PEFT (Parameter-Efficient Fine-Tuning) and initializes the SFTTrainer for training the model. The trainer.train() method starts the training process, and the trained model and tokenizer are saved to disk.
+## Roadmap
 
-## Setting Up RAG
-This section sets up the RAG model and tokenizer. RAG combines dense retrieval and generative models to produce better contextualized outputs.
+- [ ] Fix the evaluation label alignment and publish baseline vs fine-tuned scores
+- [ ] Use the fine-tuned Llama 3 as the generator over the FAISS index
+- [ ] Push the LoRA adapter to the Hugging Face Hub
+- [ ] Add a small Gradio demo for single headlines
 
-## Example Usage
-test_custom_document
-This function tests the model with custom financial news headlines and returns the predicted sentiment.
+## Acknowledgements
 
-## Conclusion
-This tutorial demonstrates the process of fine-tuning a Llama 3 model for sentiment analysis on financial news headlines, leveraging the FinancialPhraseBank dataset and integrating Retrieval-Augmented Generation for improved performance.
-
-Feel free to contribute to this project by opening issues or submitting pull requests.
+Built with [PyTorch](https://pytorch.org/), [Transformers](https://huggingface.co/docs/transformers), [PEFT](https://github.com/huggingface/peft), [TRL](https://github.com/huggingface/trl), [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes), [Sentence Transformers](https://www.sbert.net/) and [FAISS](https://github.com/facebookresearch/faiss).
 
 ## License
-This project is licensed under the MIT License.
 
+[MIT](LICENSE). The Llama 3 weights are covered by Meta's own licence, and the dataset by its authors' terms.
