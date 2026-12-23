@@ -138,3 +138,7 @@ Built with [PyTorch](https://pytorch.org/), [Transformers](https://huggingface.c
 ## License
 
 [MIT](LICENSE). The Llama 3 weights are covered by Meta's own licence, and the dataset by its authors' terms.
+
+---
+
+Maintained by **Tathagata Saha**, independent AI researcher. [Website](https://personal-website-omega-nine-33.vercel.app) · [GitHub](https://github.com/Warlord437)
